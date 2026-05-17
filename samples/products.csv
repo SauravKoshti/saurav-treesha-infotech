@@ -1,0 +1,5 @@
+sku,name,price,stock,category
+PEN-001,Pen,10.00,50,Stationery
+PEN-002,Pencil,5.00,100,Stationery
+NB-001,Notebook,45.00,20,Stationery
+PEN-001,Duplicate SKU row,1.00,1,Stationery

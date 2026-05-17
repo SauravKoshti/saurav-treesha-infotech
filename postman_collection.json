@@ -1,0 +1,294 @@
+{
+  "info": {
+    "_postman_id": "a1b2c3d4-product-api-laravel",
+    "name": "Product API (Laravel + Sanctum)",
+    "description": "REST API for products and CSV bulk import.\n\n**Setup**\n1. Import this file in Postman.\n2. Set collection variable `base_url` (default `http://127.0.0.1:8000/api`).\n3. Run **Auth → Register** or **Login** — the `token` variable is saved automatically.\n4. For **Import → Upload CSV**, choose `samples/products.csv` from this project (or any `.csv` under 2 MB).\n5. Run **Poll import status** after upload; `import_log_id` is saved from the 202 response.\n\n**Requires:** `php artisan serve`, Redis + `php artisan queue:work` for background imports.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "base_url", "value": "http://127.0.0.1:8000/api" },
+    { "key": "token", "value": "" },
+    { "key": "product_id", "value": "1" },
+    { "key": "import_log_id", "value": "1" }
+  ],
+  "auth": { "type": "noauth" },
+  "item": [
+    {
+      "name": "Auth",
+      "item": [
+        {
+          "name": "Register",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 201', function () { pm.response.to.have.status(201); });",
+                  "var json = pm.response.json();",
+                  "if (json.token) { pm.collectionVariables.set('token', json.token); }",
+                  "pm.test('Has user + token', function () {",
+                  "    pm.expect(json).to.have.property('token');",
+                  "    pm.expect(json.user).to.have.keys('id', 'name', 'email');",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "url": "{{base_url}}/register",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Saurav\",\n  \"email\": \"saurav@example.com\",\n  \"password\": \"secret123\",\n  \"password_confirmation\": \"secret123\"\n}"
+            },
+            "description": "Creates a user and returns a Sanctum `token`. Overwrite email if already registered."
+          }
+        },
+        {
+          "name": "Login",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 200', function () { pm.response.to.have.status(200); });",
+                  "var json = pm.response.json();",
+                  "if (json.token) { pm.collectionVariables.set('token', json.token); }"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "url": "{{base_url}}/login",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"saurav@example.com\",\n  \"password\": \"secret123\"\n}"
+            },
+            "description": "Matches seeded user if you ran `php artisan db:seed` (same email/password as Register example)."
+          }
+        },
+        {
+          "name": "Logout",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 200', function () { pm.response.to.have.status(200); });",
+                  "pm.collectionVariables.unset('token');"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "url": "{{base_url}}/logout",
+            "description": "Revokes the **current** Bearer token only."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Products",
+      "item": [
+        {
+          "name": "List products (paginated)",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "url": "{{base_url}}/products?page=1",
+            "description": "`GET /api/products` — 15 items per page, `data`, `links`, `meta`."
+          }
+        },
+        {
+          "name": "Create product",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 201', function () { pm.response.to.have.status(201); });",
+                  "var json = pm.response.json();",
+                  "var id = (json.data && json.data.id) ? json.data.id : json.id;",
+                  "if (id) { pm.collectionVariables.set('product_id', String(id)); }"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{token}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "url": "{{base_url}}/products",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Pen\",\n  \"sku\": \"PEN-POSTMAN-001\",\n  \"price\": 10.00,\n  \"stock\": 50,\n  \"category\": \"Stationery\",\n  \"status\": \"active\"\n}"
+            },
+            "description": "Saves new `product_id` into collection variables for Show / Update / Delete."
+          }
+        },
+        {
+          "name": "Get product",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "url": "{{base_url}}/products/{{product_id}}"
+          }
+        },
+        {
+          "name": "Update product (PATCH)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{token}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "url": "{{base_url}}/products/{{product_id}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"price\": 12.50,\n  \"stock\": 45\n}"
+            }
+          }
+        },
+        {
+          "name": "Update product (PUT)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{token}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "url": "{{base_url}}/products/{{product_id}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Pen (updated)\",\n  \"sku\": \"PEN-POSTMAN-001\",\n  \"price\": 12.50,\n  \"stock\": 45,\n  \"category\": \"Stationery\",\n  \"status\": \"active\"\n}"
+            },
+            "description": "Full replace-style body; SKU must stay unique."
+          }
+        },
+        {
+          "name": "Delete product",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 204', function () { pm.response.to.have.status(204); });"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "url": "{{base_url}}/products/{{product_id}}"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Import",
+      "item": [
+        {
+          "name": "Upload CSV",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 202', function () { pm.response.to.have.status(202); });",
+                  "var json = pm.response.json();",
+                  "if (json.import_log_id) { pm.collectionVariables.set('import_log_id', String(json.import_log_id)); }",
+                  "pm.test('Has import_log_id + status_url', function () {",
+                  "    pm.expect(json).to.include.keys('import_log_id', 'status_url');",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "url": "{{base_url}}/products/import",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "file",
+                  "description": "Select `samples/products.csv` from the repo (max 2 MB).",
+                  "type": "file",
+                  "src": []
+                }
+              ]
+            },
+            "description": "Multipart field name must be `file`. Start the queue worker so the job finishes."
+          }
+        },
+        {
+          "name": "Poll import status",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 200', function () { pm.response.to.have.status(200); });",
+                  "var json = pm.response.json();",
+                  "pm.test('Has status + counts', function () {",
+                  "    pm.expect(json).to.include.keys('id', 'status', 'total_rows', 'imported_count', 'failed_count', 'errors');",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Authorization", "value": "Bearer {{token}}" }
+            ],
+            "url": "{{base_url}}/imports/{{import_log_id}}",
+            "description": "Only the owning user can see an import (otherwise 404)."
+          }
+        }
+      ]
+    }
+  ]
+}
